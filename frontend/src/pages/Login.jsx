@@ -50,18 +50,6 @@ export default function Login() {
     }
   };
 
-  const fillDemo = (role) => {
-    setErrors({});
-    setFormError('');
-    if (role === 'admin') {
-      setEmail('admin@hajirflow.com.np');
-      setPassword('admin123');
-    } else {
-      setEmail('aarav.shrestha@hajirflow.com.np');
-      setPassword('staff123');
-    }
-  };
-
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50">
       {/* Left Panel — Clean Blue Branding */}
@@ -167,31 +155,6 @@ export default function Login() {
               {submitting ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
-
-          {/* Demo Credentials */}
-          <div className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 space-y-2">
-            <p className="font-semibold text-slate-800">Demo Credentials:</p>
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate">Admin: admin@hajirflow.com.np / admin123</span>
-              <button
-                type="button"
-                onClick={() => fillDemo('admin')}
-                className="text-blue-600 hover:underline font-semibold shrink-0"
-              >
-                Fill
-              </button>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate">Staff: aarav.shrestha@hajirflow.com.np / staff123</span>
-              <button
-                type="button"
-                onClick={() => fillDemo('staff')}
-                className="text-blue-600 hover:underline font-semibold shrink-0"
-              >
-                Fill
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
