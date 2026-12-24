@@ -1,9 +1,10 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './components/Toast';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Departments from './pages/admin/Departments';
@@ -19,21 +20,14 @@ import MyLeaves from './pages/staff/MyLeaves';
 import MyPayslips from './pages/staff/MyPayslips';
 import Profile from './pages/Profile';
 
-function HomeRedirect() {
-  const { user, loading } = useAuth();
-  if (loading) return null;
-  if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={user.role === 'admin' ? '/admin' : '/staff'} replace />;
-}
-
 export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/" element={<Landing />} />
             <Route path="/login" element={<Login />} />
-            <Route path="/" element={<HomeRedirect />} />
 
             {/* Admin Portal */}
             <Route
