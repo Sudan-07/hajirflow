@@ -47,7 +47,7 @@ function CustomTooltip({ active, payload, label }) {
         <div className="flex items-center justify-between gap-4">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-blue-600" />
-            Total Staff
+            Total Employees
           </span>
           <span className="font-semibold tabular-nums">{row.total_staff ?? 0}</span>
         </div>
@@ -111,9 +111,9 @@ export default function AdminDashboard() {
 
   const statCards = [
     {
-      label: 'Total Active Staff',
+      label: 'Total Active Employees',
       value: kpis.totalActiveStaff ?? 0,
-      sub: 'Active staff across all departments',
+      sub: 'Active staff & admins across departments',
       icon: Users,
       link: '/admin/staff',
     },
@@ -194,7 +194,7 @@ export default function AdminDashboard() {
             Department-wise Staff &amp; Today&apos;s Attendance
           </h2>
           <p className="text-xs text-slate-500 mb-4">
-            Active staff compared with today&apos;s stacked Present, Late, and On Leave counts.
+            Active employees (staff &amp; admins) compared with today&apos;s stacked status counts.
           </p>
 
           {chartData.length === 0 ? (
@@ -239,7 +239,7 @@ export default function AdminDashboard() {
                   />
                   <Bar
                     dataKey="total_staff"
-                    name="Total Staff"
+                    name="Total Employees"
                     fill="#2563eb"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={36}

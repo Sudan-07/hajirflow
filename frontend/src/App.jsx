@@ -48,6 +48,7 @@ export default function App() {
               <Route path="departments" element={<Departments />} />
               <Route path="staff" element={<StaffManagement />} />
               <Route path="attendance" element={<AttendanceMonitor />} />
+              <Route path="my-attendance" element={<MyAttendance showCheckIn />} />
               <Route path="leaves" element={<LeaveApprovals />} />
               <Route path="payroll" element={<PayrollManagement />} />
               <Route path="settings" element={<OfficeSettings />} />

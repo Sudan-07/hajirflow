@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { api } from '../../utils/api';
 import { useToast } from '../../components/Toast';
 import StatusBadge from '../../components/StatusBadge';
+import AttendanceCheckInCard from '../../components/AttendanceCheckInCard';
 import { formatTimeFromSQL, formatMonthLabel, getCurrentYearMonth } from '../../utils/formatters';
 
-export default function MyAttendance() {
+export default function MyAttendance({ showCheckIn = false }) {
   const { showToast } = useToast();
   const [month, setMonth] = useState(getCurrentYearMonth());
   const [records, setRecords] = useState([]);
@@ -17,9 +18,10 @@ export default function MyAttendance() {
     totalWorkHours: 0,
     totalOvertimeHours: 0,
   });
+  const [todayData, setTodayData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadAttendance = useCallback(() => {
     setLoading(true);
     api
       .get(`/attendance/my?month=${month}`)
@@ -31,13 +33,36 @@ export default function MyAttendance() {
       .finally(() => setLoading(false));
   }, [month, showToast]);
 
+  const loadTodayStatus = useCallback(() => {
+    if (!showCheckIn) return;
+    api
+      .get('/attendance/today')
+      .then((res) => setTodayData(res.data))
+      .catch((err) => showToast(err.message || "Failed to load today's attendance status.", 'error'));
+  }, [showCheckIn, showToast]);
+
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
+
+  useEffect(() => {
+    loadTodayStatus();
+  }, [loadTodayStatus]);
+
+  const handleCheckInOutSuccess = () => {
+    loadTodayStatus();
+    loadAttendance();
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">My Attendance</h1>
           <p className="text-sm text-slate-500">
-            Records for {formatMonthLabel(month)}.
+            {showCheckIn
+              ? `Check in/out with GPS verification and view your records for ${formatMonthLabel(month)}.`
+              : `Records for ${formatMonthLabel(month)}.`}
           </p>
         </div>
         <input
@@ -47,6 +72,15 @@ export default function MyAttendance() {
           className="input-field w-48 self-start sm:self-auto"
         />
       </div>
+
+      {/* Reusable GPS Check-In / Check-Out Card (shown on Admin /admin/my-attendance) */}
+      {showCheckIn && (
+        <AttendanceCheckInCard
+          office={todayData?.office}
+          todayRecord={todayData?.record}
+          onSuccess={handleCheckInOutSuccess}
+        />
+      )}
 
       {/* Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">

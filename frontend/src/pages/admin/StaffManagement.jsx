@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Plus, Search, Pencil, Trash2, AlertCircle } from 'lucide-react';
 import { api } from '../../utils/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/Toast';
 import StatusBadge from '../../components/StatusBadge';
 import { Modal, ConfirmModal } from '../../components/Modal';
@@ -22,6 +23,7 @@ const EMPTY_FORM = {
 };
 
 export default function StaffManagement() {
+  const { user: currentUser } = useAuth();
   const { showToast } = useToast();
   const [staff, setStaff] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -36,10 +38,17 @@ export default function StaffManagement() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState('');
+  const [emailReadOnly, setEmailReadOnly] = useState(false);
+  const [passwordReadOnly, setPasswordReadOnly] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  const isSelfRow = (member) =>
+    Boolean(currentUser && member && Number(member.user_id) === Number(currentUser.user_id));
+  const isEditingSelf = editing ? isSelfRow(editing) : false;
 
   useEffect(() => {
     api
@@ -70,10 +79,22 @@ export default function StaffManagement() {
     return () => clearTimeout(timer);
   }, [fetchStaff]);
 
-  const openAdd = () => {
+  const resetFormState = () => {
     setEditing(null);
-    setForm({ ...EMPTY_FORM, join_date: getTodayYMD() });
+    setForm({ ...EMPTY_FORM, email: '', password: '', join_date: getTodayYMD() });
     setErrors({});
+    setFormError('');
+    setEmailReadOnly(true);
+    setPasswordReadOnly(true);
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    resetFormState();
+  };
+
+  const openAdd = () => {
+    resetFormState();
     setModalOpen(true);
   };
 
@@ -94,6 +115,9 @@ export default function StaffManagement() {
       status: member.status,
     });
     setErrors({});
+    setFormError('');
+    setEmailReadOnly(false);
+    setPasswordReadOnly(false);
     setModalOpen(true);
   };
 
@@ -121,6 +145,7 @@ export default function StaffManagement() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setFormError('');
     if (!validate()) return;
 
     setSaving(true);
@@ -136,10 +161,11 @@ export default function StaffManagement() {
         ? await api.put(`/staff/${editing.user_id}`, payload)
         : await api.post('/staff', payload);
       showToast(res.message, 'success');
-      setModalOpen(false);
+      closeModal();
       fetchStaff();
     } catch (err) {
       if (err.errors) setErrors(err.errors);
+      setFormError(err.message || 'Failed to save staff member.');
       showToast(err.message || 'Failed to save staff member.', 'error');
     } finally {
       setSaving(false);
@@ -148,6 +174,11 @@ export default function StaffManagement() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    if (isSelfRow(deleteTarget)) {
+      showToast('You cannot delete your own logged-in account.', 'error');
+      setDeleteTarget(null);
+      return;
+    }
     setDeleting(true);
     try {
       const res = await api.delete(`/staff/${deleteTarget.user_id}`);
@@ -156,6 +187,7 @@ export default function StaffManagement() {
       fetchStaff();
     } catch (err) {
       showToast(err.message || 'Failed to delete staff member.', 'error');
+      setDeleteTarget(null);
     } finally {
       setDeleting(false);
     }
@@ -164,6 +196,7 @@ export default function StaffManagement() {
   const setField = (key, val) => {
     setForm((prev) => ({ ...prev, [key]: val }));
     if (errors[key]) setErrors((prev) => ({ ...prev, [key]: '' }));
+    if (formError) setFormError('');
   };
 
   return (
@@ -287,8 +320,9 @@ export default function StaffManagement() {
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(m)}
-                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-red-600 transition-colors"
-                        title="Delete"
+                        disabled={isSelfRow(m)}
+                        className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-red-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-500"
+                        title={isSelfRow(m) ? 'You cannot delete your own account' : 'Delete'}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -304,12 +338,18 @@ export default function StaffManagement() {
       {/* Add / Edit Modal */}
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={closeModal}
         title={editing ? `Edit Staff (${editing.emp_code})` : 'Add New Staff'}
         subtitle={editing ? 'Leave password blank to keep current.' : 'EMP code is auto-generated.'}
         size="lg"
       >
-        <form onSubmit={handleSave} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleSave} noValidate autoComplete="off" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {formError && (
+            <div className="sm:col-span-2 flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
           <div>
             <label className="form-label">Full Name *</label>
             <input type="text" value={form.full_name} onChange={(e) => setField('full_name', e.target.value)} className={`input-field ${errors.full_name ? 'input-error' : ''}`} />
@@ -317,14 +357,37 @@ export default function StaffManagement() {
           </div>
 
           <div>
-            <label className="form-label">Email *</label>
-            <input type="email" value={form.email} onChange={(e) => setField('email', e.target.value)} className={`input-field ${errors.email ? 'input-error' : ''}`} />
+            <label htmlFor={editing ? 'edit-staff-email' : 'new-staff-email'} className="form-label">Email *</label>
+            <input
+              id={editing ? 'edit-staff-email' : 'new-staff-email'}
+              name={editing ? 'edit_staff_email' : 'new_staff_email'}
+              type="email"
+              autoComplete="off"
+              readOnly={!editing && emailReadOnly}
+              onFocus={() => setEmailReadOnly(false)}
+              onPointerDown={() => setEmailReadOnly(false)}
+              value={form.email}
+              onChange={(e) => setField('email', e.target.value)}
+              className={`input-field ${errors.email ? 'input-error' : ''}`}
+            />
             {errors.email && <p className="inline-error"><AlertCircle className="h-3.5 w-3.5" /> {errors.email}</p>}
           </div>
 
           <div>
-            <label className="form-label">{editing ? 'New Password (optional)' : 'Initial Password *'}</label>
-            <input type="password" placeholder={editing ? 'Leave blank to keep' : 'Min 6 characters'} value={form.password} onChange={(e) => setField('password', e.target.value)} className={`input-field ${errors.password ? 'input-error' : ''}`} />
+            <label htmlFor={editing ? 'edit-staff-password' : 'new-staff-initial-password'} className="form-label">{editing ? 'New Password (optional)' : 'Initial Password *'}</label>
+            <input
+              id={editing ? 'edit-staff-password' : 'new-staff-initial-password'}
+              name={editing ? 'edit_staff_password' : 'new_staff_initial_password'}
+              type="password"
+              autoComplete="new-password"
+              readOnly={!editing && passwordReadOnly}
+              onFocus={() => setPasswordReadOnly(false)}
+              onPointerDown={() => setPasswordReadOnly(false)}
+              placeholder={editing ? 'Leave blank to keep' : 'Min 6 characters'}
+              value={form.password}
+              onChange={(e) => setField('password', e.target.value)}
+              className={`input-field ${errors.password ? 'input-error' : ''}`}
+            />
             {errors.password && <p className="inline-error"><AlertCircle className="h-3.5 w-3.5" /> {errors.password}</p>}
           </div>
 
@@ -381,22 +444,44 @@ export default function StaffManagement() {
 
           <div>
             <label className="form-label">Role</label>
-            <select value={form.role} onChange={(e) => setField('role', e.target.value)} className="input-field">
+            <select
+              value={form.role}
+              onChange={(e) => setField('role', e.target.value)}
+              disabled={isEditingSelf}
+              className={`input-field ${errors.role ? 'input-error' : ''}`}
+            >
               <option value="staff">Staff</option>
               <option value="admin">Admin</option>
             </select>
+            {isEditingSelf && (
+              <p className="mt-1 text-xs text-slate-500">You cannot change your own role.</p>
+            )}
+            {errors.role && (
+              <p className="inline-error"><AlertCircle className="h-3.5 w-3.5" /> {errors.role}</p>
+            )}
           </div>
 
           <div>
             <label className="form-label">Status</label>
-            <select value={form.status} onChange={(e) => setField('status', e.target.value)} className="input-field">
+            <select
+              value={form.status}
+              onChange={(e) => setField('status', e.target.value)}
+              disabled={isEditingSelf}
+              className={`input-field ${errors.status ? 'input-error' : ''}`}
+            >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
+            {isEditingSelf && (
+              <p className="mt-1 text-xs text-slate-500">You cannot deactivate your own account.</p>
+            )}
+            {errors.status && (
+              <p className="inline-error"><AlertCircle className="h-3.5 w-3.5" /> {errors.status}</p>
+            )}
           </div>
 
           <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-200 mt-1">
-            <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">Cancel</button>
+            <button type="button" onClick={closeModal} className="btn-secondary">Cancel</button>
             <button type="submit" disabled={saving} className="btn-primary">
               {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Staff'}
             </button>

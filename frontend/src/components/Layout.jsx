@@ -13,6 +13,7 @@ import {
   X,
   FileSpreadsheet,
   UserCog,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getInitials } from '../utils/formatters';
@@ -23,6 +24,7 @@ const ADMIN_NAV = [
   { to: '/admin/departments', label: 'Departments', icon: Building2 },
   { to: '/admin/staff', label: 'Staff Management', icon: Users },
   { to: '/admin/attendance', label: 'Attendance Monitor', icon: Clock },
+  { to: '/admin/my-attendance', label: 'My Attendance', icon: UserCheck },
   { to: '/admin/leaves', label: 'Leave Approvals', icon: CalendarDays },
   { to: '/admin/payroll', label: 'Payroll Management', icon: Wallet },
   { to: '/admin/settings', label: 'Office Settings', icon: MapPin },
@@ -42,6 +44,7 @@ const PAGE_TITLES = {
   '/admin/departments': 'Departments',
   '/admin/staff': 'Staff Management',
   '/admin/attendance': 'Attendance Monitor',
+  '/admin/my-attendance': 'My Attendance',
   '/admin/leaves': 'Leave Approvals',
   '/admin/payroll': 'Payroll Management',
   '/admin/settings': 'Office Settings',

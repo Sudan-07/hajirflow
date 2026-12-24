@@ -3,27 +3,26 @@ const { getNepalTodayYMD, getMonthDateRange } = require('../utils/dateHelpers');
 
 /**
  * GET /api/dashboard/admin (Admin)
- * Returns KPI stats (active role='staff' only), department-wise staff & today's
- * attendance/leave breakdown (using Nepal local date UTC+05:45), payroll total
- * across all semi-monthly periods for the month, and recent attendance table.
+ * Counts ALL active users (both 'staff' and 'admin') consistently across KPIs,
+ * department chart, and department summary because admins participate in personal
+ * attendance alongside staff. Uses Nepal local date (UTC+05:45).
  */
 async function getAdminDashboard(req, res) {
   try {
     const todayStr = getNepalTodayYMD();
     const currentMonth = todayStr.slice(0, 7);
 
-    // 1. Total active staff (role='staff' only, excludes admin accounts)
+    // 1. Total active employees (both 'staff' and 'admin')
     const [staffCountRows] = await pool.execute(
       `SELECT COUNT(*) AS total_active_staff
        FROM users
-       WHERE status = 'active' AND role = 'staff'`
+       WHERE status = 'active'`
     );
     const totalActiveStaff = Number(staffCountRows[0].total_active_staff) || 0;
 
-    // 2. Department-wise active staff + today's Present / Late / On Leave breakdown.
-    //    - Filters strictly by u.status = 'active' AND u.role = 'staff'.
-    //    - Computes "On Leave" from BOTH attendance.status = 'On Leave' AND approved leaves
-    //      covering today's Nepal date (excluding anyone who actually checked in today).
+    // 2. Department-wise active employees + today's Present / Late / On Leave breakdown.
+    //    Includes both 'staff' and 'admin' so an admin checking in is counted cleanly
+    //    in both numerator and denominator (never exceeding 100%).
     const [deptChartRows] = await pool.execute(
       `SELECT d.dept_id, d.dept_name,
               COUNT(DISTINCT u.user_id) AS total_staff,
@@ -36,7 +35,7 @@ async function getAdminDashboard(req, res) {
               END) AS on_leave_today
        FROM departments d
        LEFT JOIN users u
-         ON d.dept_id = u.dept_id AND u.status = 'active' AND u.role = 'staff'
+         ON d.dept_id = u.dept_id AND u.status = 'active'
        LEFT JOIN attendance a
          ON u.user_id = a.user_id AND a.att_date = ?
        LEFT JOIN (
@@ -65,7 +64,7 @@ async function getAdminDashboard(req, res) {
       };
     });
 
-    // 3. Today's overall KPI breakdown (active role='staff' only, including unassigned dept staff)
+    // 3. Today's overall KPI breakdown (all active employees: staff + admin)
     const [todayStaffAgg] = await pool.execute(
       `SELECT
           COUNT(DISTINCT CASE WHEN a.status = 'Present' THEN u.user_id END) AS present_count,
@@ -84,7 +83,7 @@ async function getAdminDashboard(req, res) {
          FROM leaves
          WHERE status = 'Approved' AND ? BETWEEN start_date AND end_date
        ) lv ON u.user_id = lv.user_id
-       WHERE u.status = 'active' AND u.role = 'staff'`,
+       WHERE u.status = 'active'`,
       [todayStr, todayStr]
     );
 
@@ -95,12 +94,12 @@ async function getAdminDashboard(req, res) {
     const todayOnLeave = Number(todayStaffAgg[0].on_leave_count) || 0;
     const todayPresentOrLate = todayPresent + todayLate;
 
-    // 4. Pending leaves count (active role='staff')
+    // 4. Pending leaves count (all active employees)
     const [leaveCountRows] = await pool.execute(
       `SELECT COUNT(*) AS pending_leaves
        FROM leaves l
        INNER JOIN users u ON l.user_id = u.user_id
-       WHERE l.status = 'Pending' AND u.status = 'active' AND u.role = 'staff'`
+       WHERE l.status = 'Pending' AND u.status = 'active'`
     );
     const pendingLeaves = Number(leaveCountRows[0].pending_leaves) || 0;
 
@@ -140,7 +139,7 @@ async function getAdminDashboard(req, res) {
       ? String(payrollSumRows[0].periods_csv).split(',').filter(Boolean)
       : [];
 
-    // 6. Recent Attendance table (last 10 entries, preserved for API backwards compatibility)
+    // 6. Recent Attendance (last 10 entries, preserved for API backwards compatibility)
     const [recentRows] = await pool.execute(
       `SELECT a.attendance_id, a.att_date, a.check_in, a.check_out, a.distance_meters,
               a.work_hours, a.overtime_hours, a.status,
@@ -148,7 +147,7 @@ async function getAdminDashboard(req, res) {
        FROM attendance a
        INNER JOIN users u ON a.user_id = u.user_id
        LEFT JOIN departments d ON u.dept_id = d.dept_id
-       WHERE u.role = 'staff'
+       WHERE u.status = 'active'
        ORDER BY a.att_date DESC, a.check_in DESC
        LIMIT 10`
     );
@@ -188,8 +187,6 @@ async function getAdminDashboard(req, res) {
 
 /**
  * GET /api/dashboard/staff (Staff/Admin)
- * Returns personal today status, geofence office settings, current month summary,
- * pending leaves, and latest payslip.
  */
 async function getStaffDashboard(req, res) {
   try {

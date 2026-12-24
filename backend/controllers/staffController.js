@@ -268,10 +268,19 @@ async function updateStaff(req, res) {
       });
     }
 
-    if (userId === req.user.user_id && status === 'inactive') {
+    const isSelf = userId === req.user.user_id;
+    if (isSelf && prev.role === 'admin' && role !== 'admin') {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot downgrade your own admin role.',
+        errors: { role: 'You cannot downgrade your own admin role.' },
+      });
+    }
+    if (isSelf && status === 'inactive') {
       return res.status(400).json({
         success: false,
         message: 'You cannot deactivate your own admin account.',
+        errors: { status: 'You cannot deactivate your own account.' },
       });
     }
 
