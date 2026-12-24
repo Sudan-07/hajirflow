@@ -138,7 +138,7 @@ export default function OfficeSettings() {
     <div className="space-y-5 max-w-4xl">
       <div>
         <h1 className="text-xl font-bold text-slate-900">
-          Office &amp; Statutory Settings
+          Office Settings
         </h1>
         <p className="text-sm text-slate-500">
           Configure office geofence coordinates, shift hours, and Nepal Labour Act statutory rates.

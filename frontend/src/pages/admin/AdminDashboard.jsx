@@ -19,6 +19,64 @@ import {
   formatMonthLabel,
 } from '../../utils/formatters';
 
+function formatPayrollSubtitle(kpis) {
+  if (!kpis.payrollMonth || !kpis.payrollPeriodCount) {
+    return 'Not generated yet';
+  }
+  const monthText = formatMonthLabel(kpis.payrollMonth);
+  const periods = kpis.payrollPeriods || [];
+  if (periods.length === 2 || (periods.includes('H1') && periods.includes('H2'))) {
+    return `${monthText} (1st + 2nd half)`;
+  }
+  if (periods[0] === 'H1') {
+    return `${monthText} (1st half only)`;
+  }
+  if (periods[0] === 'H2') {
+    return `${monthText} (2nd half only)`;
+  }
+  return `${monthText} (${kpis.payrollPeriodCount} period${kpis.payrollPeriodCount > 1 ? 's' : ''})`;
+}
+
+function CustomTooltip({ active, payload, label }) {
+  if (!active || !payload || payload.length === 0) return null;
+  const row = payload[0]?.payload || {};
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm text-xs">
+      <p className="font-bold text-slate-900 mb-1.5">{label}</p>
+      <div className="space-y-1 text-slate-700">
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-blue-600" />
+            Total Staff
+          </span>
+          <span className="font-semibold tabular-nums">{row.total_staff ?? 0}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-green-600" />
+            Present Today
+          </span>
+          <span className="font-semibold tabular-nums">{row.present_today ?? 0}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+            Late Today
+          </span>
+          <span className="font-semibold tabular-nums">{row.late_today ?? 0}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-purple-600" />
+            On Leave
+          </span>
+          <span className="font-semibold tabular-nums">{row.on_leave_today ?? 0}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const { showToast } = useToast();
   const [data, setData] = useState(null);
@@ -55,14 +113,14 @@ export default function AdminDashboard() {
     {
       label: 'Total Active Staff',
       value: kpis.totalActiveStaff ?? 0,
-      sub: 'Across all departments',
+      sub: 'Active staff across all departments',
       icon: Users,
       link: '/admin/staff',
     },
     {
-      label: "Today's Present / Late",
+      label: 'Present + Late Today',
       value: kpis.todayPresentOrLate ?? 0,
-      sub: `${kpis.todayPresent ?? 0} Present, ${kpis.todayLate ?? 0} Late, ${kpis.todayOnLeave ?? 0} On Leave`,
+      sub: `${kpis.todayPresent ?? 0} Present • ${kpis.todayLate ?? 0} Late • ${kpis.todayOnLeave ?? 0} On Leave`,
       icon: UserCheck,
       link: '/admin/attendance',
     },
@@ -76,7 +134,7 @@ export default function AdminDashboard() {
     {
       label: 'Monthly Payroll Total',
       value: formatNPR(kpis.monthlyPayrollTotal ?? 0, false),
-      sub: kpis.payrollMonth ? `Month: ${formatMonthLabel(kpis.payrollMonth)}` : 'Not generated',
+      sub: formatPayrollSubtitle(kpis),
       icon: Wallet,
       link: '/admin/payroll',
     },
@@ -121,7 +179,9 @@ export default function AdminDashboard() {
                   <Icon className="h-5 w-5" />
                 </div>
               </div>
-              <p className="mt-2.5 text-xs text-slate-600 truncate">{card.sub}</p>
+              <p className="mt-2.5 text-xs text-slate-600 truncate" title={card.sub}>
+                {card.sub}
+              </p>
             </Link>
           );
         })}
@@ -134,7 +194,7 @@ export default function AdminDashboard() {
             Department-wise Staff &amp; Today&apos;s Attendance
           </h2>
           <p className="text-xs text-slate-500 mb-4">
-            Total active staff compared with present and late check-ins today.
+            Active staff compared with today&apos;s stacked Present, Late, and On Leave counts.
           </p>
 
           {chartData.length === 0 ? (
@@ -144,43 +204,68 @@ export default function AdminDashboard() {
           ) : (
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 10, right: 16, left: -10, bottom: 28 }}>
+                <BarChart
+                  data={chartData}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 24 }}
+                  barGap={6}
+                  barCategoryGap="28%"
+                >
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                   <XAxis
                     dataKey="dept_name"
-                    tick={{ fontSize: 12, fill: '#334155', fontWeight: 500 }}
-                    axisLine={{ stroke: '#e2e8f0' }}
-                    tickLine={{ stroke: '#e2e8f0' }}
+                    tick={{ fontSize: 11, fill: '#334155', fontWeight: 500 }}
+                    axisLine={{ stroke: '#cbd5e1' }}
+                    tickLine={false}
                     interval={0}
-                    angle={-15}
-                    textAnchor="end"
-                    height={64}
+                    height={56}
+                    tickMargin={8}
+                    tickFormatter={(val) =>
+                      val.length > 16 ? `${val.slice(0, 15)}…` : val
+                    }
                   />
                   <YAxis
                     allowDecimals={false}
+                    width={32}
                     tick={{ fontSize: 12, fill: '#334155' }}
                     axisLine={false}
                     tickLine={false}
                   />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#ffffff',
-                      borderColor: '#cbd5e1',
-                      color: '#0f172a',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                    }}
-                    labelStyle={{ color: '#0f172a', fontWeight: 600, marginBottom: '4px' }}
-                  />
+                  <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f1f5f9' }} />
                   <Legend
                     verticalAlign="top"
                     align="right"
-                    height={30}
+                    height={32}
                     wrapperStyle={{ fontSize: '12px', color: '#334155' }}
                   />
-                  <Bar dataKey="total_staff" name="Total Staff" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={34} />
-                  <Bar dataKey="present_today" name="Present Today" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={34} />
-                  <Bar dataKey="late_today" name="Late Today" fill="#ca8a04" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                  <Bar
+                    dataKey="total_staff"
+                    name="Total Staff"
+                    fill="#2563eb"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
+                  <Bar
+                    dataKey="present_today"
+                    name="Present Today"
+                    stackId="attendance"
+                    fill="#16a34a"
+                    maxBarSize={36}
+                  />
+                  <Bar
+                    dataKey="late_today"
+                    name="Late Today"
+                    stackId="attendance"
+                    fill="#f59e0b"
+                    maxBarSize={36}
+                  />
+                  <Bar
+                    dataKey="on_leave_today"
+                    name="On Leave"
+                    stackId="attendance"
+                    fill="#9333ea"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={36}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -190,25 +275,78 @@ export default function AdminDashboard() {
         {/* Department Attendance Summary */}
         <div className="card p-5 flex flex-col">
           <h2 className="text-base font-bold text-slate-900">Department Attendance Summary</h2>
-          <p className="text-xs text-slate-500 mb-4">Today&apos;s attendance count per department.</p>
+          <p className="text-xs text-slate-500 mb-3">
+            Today&apos;s staff status breakdown per department.
+          </p>
+
+          {/* Compact color legend */}
+          <div className="flex flex-wrap items-center gap-3 mb-4 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-green-600" /> Present
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-amber-500" /> Late
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-purple-600" /> On Leave
+            </span>
+          </div>
 
           <div className="space-y-4 flex-1">
             {chartData.map((d) => {
-              const rate =
-                d.total_staff > 0 ? Math.round((d.attended_today / d.total_staff) * 100) : 0;
+              const total = d.total_staff || 0;
+              const present = d.present_today || 0;
+              const late = d.late_today || 0;
+              const onLeave = d.on_leave_today || 0;
+              const attended = present + late;
+
+              const presentPct = total > 0 ? Math.min(100, (present / total) * 100) : 0;
+              const latePct = total > 0 ? Math.min(100 - presentPct, (late / total) * 100) : 0;
+              const leavePct =
+                total > 0 ? Math.min(100 - presentPct - latePct, (onLeave / total) * 100) : 0;
+              const attendedRate = total > 0 ? Math.round((attended / total) * 100) : 0;
+
+              const summaryTitle = `${present} Present, ${late} Late, ${onLeave} On Leave out of ${total} staff`;
+
               return (
-                <div key={d.dept_name}>
-                  <div className="flex items-center justify-between text-xs mb-1.5">
+                <div key={d.dept_name} title={summaryTitle}>
+                  <div className="flex items-center justify-between text-xs mb-1.5 gap-2">
                     <span className="font-semibold text-slate-800 truncate">{d.dept_name}</span>
-                    <span className="text-slate-600 tabular-nums">
-                      {d.attended_today}/{d.total_staff} ({rate}%)
+                    <span className="text-slate-600 tabular-nums shrink-0">
+                      {attended}/{total} ({attendedRate}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-blue-600"
-                      style={{ width: `${Math.min(100, rate)}%` }}
-                    />
+
+                  {/* Segmented status progress bar */}
+                  <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden flex">
+                    {presentPct > 0 && (
+                      <div
+                        className="h-full bg-green-600 transition-all duration-300"
+                        style={{ width: `${presentPct}%` }}
+                      />
+                    )}
+                    {latePct > 0 && (
+                      <div
+                        className="h-full bg-amber-500 transition-all duration-300"
+                        style={{ width: `${latePct}%` }}
+                      />
+                    )}
+                    {leavePct > 0 && (
+                      <div
+                        className="h-full bg-purple-600 transition-all duration-300"
+                        style={{ width: `${leavePct}%` }}
+                      />
+                    )}
+                  </div>
+
+                  {/* Small per-status counts */}
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
+                    {present > 0 && <span className="text-green-700 font-medium">{present} Present</span>}
+                    {late > 0 && <span className="text-amber-700 font-medium">{late} Late</span>}
+                    {onLeave > 0 && <span className="text-purple-700 font-medium">{onLeave} On Leave</span>}
+                    {present === 0 && late === 0 && onLeave === 0 && (
+                      <span>{total > 0 ? 'No activity today' : 'No active staff'}</span>
+                    )}
                   </div>
                 </div>
               );
@@ -216,7 +354,7 @@ export default function AdminDashboard() {
           </div>
 
           <Link to="/admin/settings" className="mt-5 btn-secondary text-xs w-full py-2">
-            Office &amp; Statutory Settings
+            Office Settings
           </Link>
         </div>
       </div>

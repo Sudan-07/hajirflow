@@ -83,7 +83,7 @@ export default function Layout() {
 
       {/* Desktop Collapsible Sidebar (w-64 <-> w-16) + Mobile Slide-Over Drawer */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 text-slate-700 flex flex-col transition-all duration-200 ease-in-out lg:static lg:translate-x-0 lg:shrink-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 h-screen w-64 bg-white border-r border-slate-200 text-slate-700 flex flex-col transition-all duration-200 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shrink-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         } ${desktopOpen ? 'lg:w-64' : 'lg:w-16'}`}
       >
@@ -128,7 +128,7 @@ export default function Layout() {
         </div>
 
         {/* Navigation Links */}
-        <nav className={`flex-1 overflow-y-auto py-4 space-y-1 ${desktopOpen ? 'px-3' : 'px-3 lg:px-2'}`}>
+        <nav className={`flex-1 min-h-0 overflow-y-auto py-4 space-y-1 ${desktopOpen ? 'px-3' : 'px-3 lg:px-2'}`}>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (

@@ -1,18 +1,18 @@
 const { pool } = require('../config/db');
-const { formatDateYMD, formatYearMonth, getMonthDateRange } = require('../utils/dateHelpers');
+const { getNepalTodayYMD, getMonthDateRange } = require('../utils/dateHelpers');
 
 /**
  * GET /api/dashboard/admin (Admin)
- * Returns KPI stats, department-wise staff & today's attendance bar chart data,
- * and recent attendance table.
+ * Returns KPI stats (active role='staff' only), department-wise staff & today's
+ * attendance/leave breakdown (using Nepal local date UTC+05:45), payroll total
+ * across all semi-monthly periods for the month, and recent attendance table.
  */
 async function getAdminDashboard(req, res) {
   try {
-    const today = new Date();
-    const todayStr = formatDateYMD(today);
-    const currentMonth = formatYearMonth(today);
+    const todayStr = getNepalTodayYMD();
+    const currentMonth = todayStr.slice(0, 7);
 
-    // 1. Total active staff
+    // 1. Total active staff (role='staff' only, excludes admin accounts)
     const [staffCountRows] = await pool.execute(
       `SELECT COUNT(*) AS total_active_staff
        FROM users
@@ -20,75 +20,127 @@ async function getAdminDashboard(req, res) {
     );
     const totalActiveStaff = Number(staffCountRows[0].total_active_staff) || 0;
 
-    // 2. Today's Present / Late / On Leave breakdown
-    const [todayRows] = await pool.execute(
-      `SELECT status, COUNT(*) AS cnt
-       FROM attendance
-       WHERE att_date = ?
-       GROUP BY status`,
-      [todayStr]
+    // 2. Department-wise active staff + today's Present / Late / On Leave breakdown.
+    //    - Filters strictly by u.status = 'active' AND u.role = 'staff'.
+    //    - Computes "On Leave" from BOTH attendance.status = 'On Leave' AND approved leaves
+    //      covering today's Nepal date (excluding anyone who actually checked in today).
+    const [deptChartRows] = await pool.execute(
+      `SELECT d.dept_id, d.dept_name,
+              COUNT(DISTINCT u.user_id) AS total_staff,
+              COUNT(DISTINCT CASE WHEN a.status IN ('Present', 'Half-Day') THEN u.user_id END) AS present_today,
+              COUNT(DISTINCT CASE WHEN a.status = 'Late' THEN u.user_id END) AS late_today,
+              COUNT(DISTINCT CASE
+                WHEN (a.status = 'On Leave' OR lv.user_id IS NOT NULL)
+                     AND (a.status IS NULL OR a.status = 'On Leave')
+                THEN u.user_id
+              END) AS on_leave_today
+       FROM departments d
+       LEFT JOIN users u
+         ON d.dept_id = u.dept_id AND u.status = 'active' AND u.role = 'staff'
+       LEFT JOIN attendance a
+         ON u.user_id = a.user_id AND a.att_date = ?
+       LEFT JOIN (
+         SELECT DISTINCT user_id
+         FROM leaves
+         WHERE status = 'Approved' AND ? BETWEEN start_date AND end_date
+       ) lv ON u.user_id = lv.user_id
+       GROUP BY d.dept_id, d.dept_name
+       ORDER BY d.dept_name ASC`,
+      [todayStr, todayStr]
     );
 
-    const todayBreakdown = { Present: 0, Late: 0, 'Half-Day': 0, Absent: 0, 'On Leave': 0 };
-    for (const r of todayRows) {
-      todayBreakdown[r.status] = Number(r.cnt) || 0;
-    }
-    const todayPresentOrLate = todayBreakdown.Present + todayBreakdown.Late + todayBreakdown['Half-Day'];
+    const departmentChart = deptChartRows.map((r) => {
+      const totalStaff = Number(r.total_staff) || 0;
+      const presentToday = Number(r.present_today) || 0;
+      const lateToday = Number(r.late_today) || 0;
+      const onLeaveToday = Number(r.on_leave_today) || 0;
+      return {
+        dept_id: r.dept_id,
+        dept_name: r.dept_name,
+        total_staff: totalStaff,
+        present_today: presentToday,
+        late_today: lateToday,
+        on_leave_today: onLeaveToday,
+        attended_today: presentToday + lateToday,
+      };
+    });
 
-    // 3. Pending leaves count
+    // 3. Today's overall KPI breakdown (active role='staff' only, including unassigned dept staff)
+    const [todayStaffAgg] = await pool.execute(
+      `SELECT
+          COUNT(DISTINCT CASE WHEN a.status = 'Present' THEN u.user_id END) AS present_count,
+          COUNT(DISTINCT CASE WHEN a.status = 'Half-Day' THEN u.user_id END) AS half_day_count,
+          COUNT(DISTINCT CASE WHEN a.status = 'Late' THEN u.user_id END) AS late_count,
+          COUNT(DISTINCT CASE
+            WHEN (a.status = 'On Leave' OR lv.user_id IS NOT NULL)
+                 AND (a.status IS NULL OR a.status = 'On Leave')
+            THEN u.user_id
+          END) AS on_leave_count
+       FROM users u
+       LEFT JOIN attendance a
+         ON u.user_id = a.user_id AND a.att_date = ?
+       LEFT JOIN (
+         SELECT DISTINCT user_id
+         FROM leaves
+         WHERE status = 'Approved' AND ? BETWEEN start_date AND end_date
+       ) lv ON u.user_id = lv.user_id
+       WHERE u.status = 'active' AND u.role = 'staff'`,
+      [todayStr, todayStr]
+    );
+
+    const todayPresent =
+      (Number(todayStaffAgg[0].present_count) || 0) +
+      (Number(todayStaffAgg[0].half_day_count) || 0);
+    const todayLate = Number(todayStaffAgg[0].late_count) || 0;
+    const todayOnLeave = Number(todayStaffAgg[0].on_leave_count) || 0;
+    const todayPresentOrLate = todayPresent + todayLate;
+
+    // 4. Pending leaves count (active role='staff')
     const [leaveCountRows] = await pool.execute(
-      `SELECT COUNT(*) AS pending_leaves FROM leaves WHERE status = 'Pending'`
+      `SELECT COUNT(*) AS pending_leaves
+       FROM leaves l
+       INNER JOIN users u ON l.user_id = u.user_id
+       WHERE l.status = 'Pending' AND u.status = 'active' AND u.role = 'staff'`
     );
     const pendingLeaves = Number(leaveCountRows[0].pending_leaves) || 0;
 
-    // 4. Monthly Payroll Total (current month if generated, else most recent generated month)
+    // 5. Monthly Payroll Total (sums net_salary across ALL semi-monthly periods H1 + H2 in the month)
     let payrollMonth = currentMonth;
     let [payrollSumRows] = await pool.execute(
-      `SELECT COALESCE(SUM(net_salary), 0) AS total_payroll, COUNT(*) AS payroll_count
-       FROM payrolls WHERE pay_month = ?`,
+      `SELECT COALESCE(SUM(net_salary), 0) AS total_payroll,
+              COUNT(*) AS payroll_count,
+              COUNT(DISTINCT pay_period) AS period_count,
+              GROUP_CONCAT(DISTINCT pay_period ORDER BY pay_period SEPARATOR ',') AS periods_csv
+       FROM payrolls
+       WHERE pay_month = ?`,
       [currentMonth]
     );
 
     if (Number(payrollSumRows[0].payroll_count) === 0) {
       const [latestMonthRows] = await pool.execute(
-        'SELECT pay_month FROM payrolls ORDER BY pay_month DESC LIMIT 1'
+        'SELECT pay_month FROM payrolls ORDER BY pay_month DESC, pay_period DESC LIMIT 1'
       );
       if (latestMonthRows.length > 0) {
         payrollMonth = latestMonthRows[0].pay_month;
         [payrollSumRows] = await pool.execute(
-          `SELECT COALESCE(SUM(net_salary), 0) AS total_payroll, COUNT(*) AS payroll_count
-           FROM payrolls WHERE pay_month = ?`,
+          `SELECT COALESCE(SUM(net_salary), 0) AS total_payroll,
+                  COUNT(*) AS payroll_count,
+                  COUNT(DISTINCT pay_period) AS period_count,
+                  GROUP_CONCAT(DISTINCT pay_period ORDER BY pay_period SEPARATOR ',') AS periods_csv
+           FROM payrolls
+           WHERE pay_month = ?`,
           [payrollMonth]
         );
       }
     }
+
     const monthlyPayrollTotal = Number(payrollSumRows[0].total_payroll) || 0;
+    const payrollPeriodCount = Number(payrollSumRows[0].period_count) || 0;
+    const payrollPeriods = payrollSumRows[0].periods_csv
+      ? String(payrollSumRows[0].periods_csv).split(',').filter(Boolean)
+      : [];
 
-    // 5. Department-wise Staff & Today's Attendance chart data
-    const [deptChartRows] = await pool.execute(
-      `SELECT d.dept_id, d.dept_name,
-              COUNT(DISTINCT CASE WHEN u.status = 'active' AND u.role = 'staff' THEN u.user_id END) AS total_staff,
-              COUNT(DISTINCT CASE WHEN a.status IN ('Present', 'Half-Day') THEN a.user_id END) AS present_today,
-              COUNT(DISTINCT CASE WHEN a.status = 'Late' THEN a.user_id END) AS late_today,
-              COUNT(DISTINCT CASE WHEN a.status = 'On Leave' THEN a.user_id END) AS on_leave_today
-       FROM departments d
-       LEFT JOIN users u ON d.dept_id = u.dept_id
-       LEFT JOIN attendance a ON u.user_id = a.user_id AND a.att_date = ?
-       GROUP BY d.dept_id, d.dept_name
-       ORDER BY d.dept_name ASC`,
-      [todayStr]
-    );
-
-    const departmentChart = deptChartRows.map((r) => ({
-      dept_name: r.dept_name,
-      total_staff: Number(r.total_staff) || 0,
-      present_today: Number(r.present_today) || 0,
-      late_today: Number(r.late_today) || 0,
-      on_leave_today: Number(r.on_leave_today) || 0,
-      attended_today: (Number(r.present_today) || 0) + (Number(r.late_today) || 0),
-    }));
-
-    // 6. Recent Attendance table (last 10 entries)
+    // 6. Recent Attendance table (last 10 entries, preserved for API backwards compatibility)
     const [recentRows] = await pool.execute(
       `SELECT a.attendance_id, a.att_date, a.check_in, a.check_out, a.distance_meters,
               a.work_hours, a.overtime_hours, a.status,
@@ -96,6 +148,7 @@ async function getAdminDashboard(req, res) {
        FROM attendance a
        INNER JOIN users u ON a.user_id = u.user_id
        LEFT JOIN departments d ON u.dept_id = d.dept_id
+       WHERE u.role = 'staff'
        ORDER BY a.att_date DESC, a.check_in DESC
        LIMIT 10`
     );
@@ -114,12 +167,14 @@ async function getAdminDashboard(req, res) {
         kpis: {
           totalActiveStaff,
           todayPresentOrLate,
-          todayPresent: todayBreakdown.Present,
-          todayLate: todayBreakdown.Late,
-          todayOnLeave: todayBreakdown['On Leave'],
+          todayPresent,
+          todayLate,
+          todayOnLeave,
           pendingLeaves,
           monthlyPayrollTotal,
           payrollMonth,
+          payrollPeriodCount,
+          payrollPeriods,
         },
         departmentChart,
         recentAttendance,
@@ -138,9 +193,8 @@ async function getAdminDashboard(req, res) {
  */
 async function getStaffDashboard(req, res) {
   try {
-    const today = new Date();
-    const todayStr = formatDateYMD(today);
-    const currentMonth = formatYearMonth(today);
+    const todayStr = getNepalTodayYMD();
+    const currentMonth = todayStr.slice(0, 7);
     const { startDate, endDate } = getMonthDateRange(currentMonth);
 
     const [todayRows] = await pool.execute(
