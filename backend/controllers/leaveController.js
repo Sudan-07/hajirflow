@@ -15,7 +15,14 @@ const {
  */
 async function getLeaveBalance(req, res) {
   try {
-    const requestedUserId = req.query.user_id ? Number(req.query.user_id) : req.user.user_id;
+    const hasUserIdQuery = req.query.user_id !== undefined && String(req.query.user_id).trim() !== '';
+    const requestedUserId = hasUserIdQuery ? Number(req.query.user_id) : req.user.user_id;
+    if (hasUserIdQuery && (!Number.isInteger(requestedUserId) || requestedUserId <= 0)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid user ID.',
+      });
+    }
     if (req.user.role !== 'admin' && requestedUserId !== req.user.user_id) {
       return res.status(403).json({
         success: false,
@@ -177,6 +184,9 @@ async function getMyLeaves(req, res) {
 async function cancelLeave(req, res) {
   try {
     const leaveId = Number(req.params.id);
+    if (!Number.isInteger(leaveId) || leaveId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid leave ID.' });
+    }
     const [rows] = await pool.execute(
       'SELECT * FROM leaves WHERE leave_id = ? LIMIT 1',
       [leaveId]
@@ -186,6 +196,13 @@ async function cancelLeave(req, res) {
       return res.status(404).json({ success: false, message: 'Leave request not found.' });
     }
     const leave = rows[0];
+    if (leave.status !== 'Pending') {
+      await connection.rollback();
+      return res.status(409).json({
+        success: false,
+        message: 'This leave request has already been processed.',
+      });
+    }
     if (leave.user_id !== req.user.user_id && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Not authorized to cancel this request.' });
     }
@@ -251,6 +268,13 @@ async function reviewLeave(req, res) {
   const leaveId = Number(req.params.id);
   const newStatus = String(req.body.status || '').trim();
 
+  if (!Number.isInteger(leaveId) || leaveId <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid leave ID.',
+    });
+  }
+
   if (!['Approved', 'Rejected'].includes(newStatus)) {
     return res.status(400).json({
       success: false,
@@ -276,6 +300,13 @@ async function reviewLeave(req, res) {
     }
 
     const leave = rows[0];
+    if (leave.status !== 'Pending') {
+      await connection.rollback();
+      return res.status(409).json({
+        success: false,
+        message: 'This leave request has already been processed.',
+      });
+    }
 
     await connection.execute(
       'UPDATE leaves SET status = ?, reviewed_by = ? WHERE leave_id = ?',

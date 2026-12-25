@@ -3,7 +3,6 @@ import {
   MapPin,
   LogIn,
   LogOut,
-  Navigation,
   CheckCircle2,
   AlertCircle,
   Crosshair,
@@ -64,29 +63,10 @@ export default function AttendanceCheckInCard({
       },
       (err) => {
         setLocating(false);
-        setGpsError(`GPS error: ${err.message}. You can use a test coordinate below.`);
+        setGpsError(`GPS error: ${err.message}.`);
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
-  };
-
-  const simulateOfficeGPS = (inside = true) => {
-    if (!office) return;
-    setGpsError('');
-    setActionError('');
-    if (inside) {
-      setGpsCoords({
-        latitude: Number((office.latitude + 0.00025).toFixed(7)),
-        longitude: Number((office.longitude + 0.0002).toFixed(7)),
-        source: 'Test (Inside Office)',
-      });
-    } else {
-      setGpsCoords({
-        latitude: Number((office.latitude + 0.0045).toFixed(7)),
-        longitude: Number((office.longitude + 0.0038).toFixed(7)),
-        source: 'Test (Outside Radius)',
-      });
-    }
   };
 
   const handleCheckIn = async () => {
@@ -153,22 +133,22 @@ export default function AttendanceCheckInCard({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-2 sm:p-3">
               <p className="text-[11px] font-medium text-slate-500">Check In</p>
-              <p className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
+              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                 {formatTimeFromSQL(todayRecord?.check_in)}
               </p>
             </div>
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-2 sm:p-3">
               <p className="text-[11px] font-medium text-slate-500">Check Out</p>
-              <p className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
+              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                 {formatTimeFromSQL(todayRecord?.check_out)}
               </p>
             </div>
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
+            <div className="rounded-md border border-slate-200 bg-slate-50 p-2 sm:p-3">
               <p className="text-[11px] font-medium text-slate-500">Work Hours</p>
-              <p className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
+              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                 {todayRecord?.work_hours > 0 ? `${todayRecord.work_hours.toFixed(2)}h` : '—'}
               </p>
             </div>
@@ -185,20 +165,6 @@ export default function AttendanceCheckInCard({
                 >
                   <Crosshair className="h-3.5 w-3.5" />
                   {locating ? 'Locating...' : 'Get Live GPS'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => simulateOfficeGPS(true)}
-                  className="btn-secondary py-1.5 text-xs"
-                >
-                  <Navigation className="h-3.5 w-3.5 text-green-600" /> Test: Inside Office
-                </button>
-                <button
-                  type="button"
-                  onClick={() => simulateOfficeGPS(false)}
-                  className="btn-secondary py-1.5 text-xs"
-                >
-                  <Navigation className="h-3.5 w-3.5 text-red-600" /> Test: Outside Radius
                 </button>
               </div>
 

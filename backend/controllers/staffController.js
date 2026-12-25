@@ -77,6 +77,9 @@ async function listStaff(req, res) {
 async function getStaffById(req, res) {
   try {
     const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid staff ID.' });
+    }
     const [rows] = await pool.execute(
       `SELECT u.user_id, u.emp_code, u.full_name, u.email, u.phone, u.gender, u.role,
               u.dept_id, d.dept_name, u.designation, u.basic_salary,
@@ -209,7 +212,7 @@ async function createStaff(req, res) {
 async function updateStaff(req, res) {
   try {
     const userId = Number(req.params.id);
-    if (!userId) {
+    if (!Number.isInteger(userId) || userId <= 0) {
       return res.status(400).json({ success: false, message: 'Invalid staff ID.' });
     }
 
@@ -334,7 +337,7 @@ async function updateStaff(req, res) {
 async function deleteStaff(req, res) {
   try {
     const userId = Number(req.params.id);
-    if (!userId) {
+    if (!Number.isInteger(userId) || userId <= 0) {
       return res.status(400).json({ success: false, message: 'Invalid staff ID.' });
     }
     if (userId === req.user.user_id) {

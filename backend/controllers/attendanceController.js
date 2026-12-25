@@ -5,8 +5,8 @@ const {
   calculateCheckOutMetrics,
 } = require('../utils/haversine');
 const {
-  formatDateYMD,
-  formatDateTimeSQL,
+  getNepalNow,
+  isWithinOfficeHours,
   isValidYMD,
   isValidYearMonth,
   getMonthDateRange,
@@ -44,6 +44,26 @@ async function checkIn(req, res) {
       });
     }
 
+    // Strict Office-Hours Check (Asia/Kathmandu) — enforced for ALL roles (Staff & Admin)
+    const nepalNow = getNepalNow();
+    const hoursCheck = isWithinOfficeHours(
+      nepalNow.totalSeconds,
+      office.shift_start,
+      office.shift_end
+    );
+    if (!hoursCheck.valid) {
+      return res.status(500).json({
+        success: false,
+        message: 'Office shift start/end hours are not properly configured. Please contact Admin.',
+      });
+    }
+    if (!hoursCheck.allowed) {
+      return res.status(403).json({
+        success: false,
+        message: `Check-in is only allowed during office hours (${hoursCheck.startFormatted} - ${hoursCheck.endFormatted}).`,
+      });
+    }
+
     // Core Algorithm #1: Haversine Geofence Validation
     const geofence = evaluateGeofence({
       officeLat: office.latitude,
@@ -64,9 +84,8 @@ async function checkIn(req, res) {
       });
     }
 
-    const now = new Date();
-    const todayStr = formatDateYMD(now);
-    const nowSQL = formatDateTimeSQL(now);
+    const todayStr = nepalNow.ymd;
+    const nowSQL = nepalNow.sqlDateTime;
 
     const [existing] = await pool.execute(
       'SELECT * FROM attendance WHERE user_id = ? AND att_date = ? LIMIT 1',
@@ -89,8 +108,8 @@ async function checkIn(req, res) {
       }
     }
 
-    // Automatic check-in status classification: Present vs Late
-    const status = classifyCheckInStatus(now, office.shift_start, office.grace_minutes);
+    // Automatic check-in status classification: Present vs Late (Asia/Kathmandu time)
+    const status = classifyCheckInStatus(nowSQL, office.shift_start, office.grace_minutes);
 
     if (existing.length > 0) {
       await pool.execute(
@@ -124,6 +143,12 @@ async function checkIn(req, res) {
       },
     });
   } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        message: 'You have already checked in today.',
+      });
+    }
     console.error('Check-in error:', err);
     return res.status(500).json({ success: false, message: 'Failed to process check-in.' });
   }
@@ -135,9 +160,9 @@ async function checkIn(req, res) {
  */
 async function checkOut(req, res) {
   try {
-    const now = new Date();
-    const todayStr = formatDateYMD(now);
-    const nowSQL = formatDateTimeSQL(now);
+    const nepalNow = getNepalNow();
+    const todayStr = nepalNow.ymd;
+    const nowSQL = nepalNow.sqlDateTime;
 
     const [rows] = await pool.execute(
       'SELECT * FROM attendance WHERE user_id = ? AND att_date = ? LIMIT 1',
@@ -202,7 +227,7 @@ async function checkOut(req, res) {
  */
 async function getMyTodayStatus(req, res) {
   try {
-    const todayStr = formatDateYMD(new Date());
+    const todayStr = getNepalNow().ymd;
     const [rows] = await pool.execute(
       'SELECT * FROM attendance WHERE user_id = ? AND att_date = ? LIMIT 1',
       [req.user.user_id, todayStr]
@@ -379,7 +404,7 @@ async function manualOverride(req, res) {
 
     const validStatuses = ['Present', 'Late', 'Half-Day', 'Absent', 'On Leave'];
     const errors = {};
-    if (!userId) errors.user_id = 'Please select a staff member.';
+    if (!Number.isInteger(userId) || userId <= 0) errors.user_id = 'Please select a staff member.';
     if (!isValidYMD(attDate)) errors.att_date = 'Please select a valid date.';
     if (!validStatuses.includes(status)) errors.status = 'Please choose a valid status.';
 
@@ -406,9 +431,16 @@ async function manualOverride(req, res) {
         checkOutSQL = `${attDate} ${t}`;
       }
       if (checkInSQL && checkOutSQL) {
-        const metrics = calculateCheckOutMetrics(checkInSQL, checkOutSQL, status);
-        workHours = metrics.workHours;
-        overtimeHours = metrics.overtimeHours;
+        try {
+          const metrics = calculateCheckOutMetrics(checkInSQL, checkOutSQL, status);
+          workHours = metrics.workHours;
+          overtimeHours = metrics.overtimeHours;
+        } catch (metricErr) {
+          return res.status(400).json({
+            success: false,
+            message: metricErr.message || 'Invalid check-in or check-out time.',
+          });
+        }
       }
     }
 
@@ -440,10 +472,17 @@ async function manualOverride(req, res) {
       data: rows[0],
     });
   } catch (err) {
+    if (err.code === 'ER_NO_REFERENCED_ROW_2') {
+      return res.status(400).json({
+        success: false,
+        message: 'Selected staff member does not exist.',
+        errors: { user_id: 'Selected staff member does not exist.' },
+      });
+    }
     console.error('Manual attendance override error:', err);
     return res.status(500).json({
       success: false,
-      message: err.message || 'Failed to save manual attendance record.',
+      message: 'Failed to update attendance record.',
     });
   }
 }
@@ -454,6 +493,22 @@ async function manualOverride(req, res) {
  */
 async function exportAttendanceCSV(req, res) {
   try {
+    const rawDate = req.query.date !== undefined ? String(req.query.date).trim() : '';
+    const rawMonth = req.query.month !== undefined ? String(req.query.month).trim() : '';
+
+    if (rawDate && !isValidYMD(rawDate)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid date filter format. Expected YYYY-MM-DD.',
+      });
+    }
+    if (rawMonth && !isValidYearMonth(rawMonth)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid month filter format. Expected YYYY-MM.',
+      });
+    }
+
     const { whereClause, params } = buildAdminAttendanceFilters(req.query);
 
     const [rows] = await pool.execute(
@@ -469,7 +524,11 @@ async function exportAttendanceCSV(req, res) {
 
     const csvEscape = (val) => {
       if (val === null || val === undefined) return '';
-      const str = String(val);
+      let str = String(val);
+      // Prevent CSV/Excel formula injection on non-numeric strings
+      if (typeof val !== 'number' && /^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
       if (/[",\n\r]/.test(str)) {
         return `"${str.replace(/"/g, '""')}"`;
       }
@@ -510,7 +569,8 @@ async function exportAttendanceCSV(req, res) {
     }
 
     const csvContent = lines.join('\r\n');
-    const filename = `hajirflow-attendance-${req.query.date || req.query.month || 'all'}.csv`;
+    const safeSuffix = rawDate || rawMonth || 'all';
+    const filename = `hajirflow-attendance-${safeSuffix}.csv`;
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

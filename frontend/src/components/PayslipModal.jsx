@@ -4,6 +4,7 @@ import {
   formatDateReadable,
   formatPeriodLabel,
   getPayPeriodRange,
+  getNepalTodayYMD,
 } from '../utils/formatters';
 import StatusBadge from './StatusBadge';
 
@@ -101,7 +102,7 @@ export default function PayslipModal({ payslip, onClose }) {
 
     const generatedDate = payslip.generated_at
       ? formatDateReadable(payslip.generated_at)
-      : formatDateReadable(new Date().toISOString().slice(0, 10));
+      : formatDateReadable(getNepalTodayYMD());
 
     const html = `<!doctype html>
 <html lang="en">

@@ -15,23 +15,52 @@ const payrollRoutes = require('./routes/payrollRoutes');
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
+// Fail fast if JWT_SECRET is missing or too short (no hardcoded fallback)
+const jwtSecret = String(process.env.JWT_SECRET || '').trim();
+if (jwtSecret.length < 32) {
+  console.error('FATAL: JWT_SECRET environment variable must be set and at least 32 characters long.');
+  process.exit(1);
+}
+
 // CORS configuration
-const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-];
+const strictCors =
+  process.env.STRICT_CORS === 'true' || process.env.NODE_ENV === 'production';
+
+const allowedOrigins = new Set(
+  [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    process.env.CLIENT_URL,
+    process.env.FRONTEND_URL,
+  ]
+    .filter(Boolean)
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+);
+
+const cloudflarePagesPattern = /^https:\/\/([a-z0-9-]+\.)?pages\.dev$/i;
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true; // Allow curl, Postman, same-origin, and native mobile requests
+  const normalized = origin.trim().replace(/\/+$/, '');
+  if (allowedOrigins.has(normalized)) return true;
+  if (!strictCors && cloudflarePagesPattern.test(normalized)) return true;
+  return false;
+}
 
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Allow requests with no origin (Postman, curl, mobile apps)
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (isAllowedOrigin(origin)) {
         return callback(null, true);
       }
-      return callback(null, true);
+      const corsErr = new Error('Origin not allowed by CORS policy.');
+      corsErr.status = 403;
+      return callback(corsErr);
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
     exposedHeaders: ['Content-Disposition'],
   })
 );
@@ -49,10 +78,10 @@ app.get('/api/health', async (req, res) => {
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
+    console.error('Health check DB error:', err.message);
     res.status(503).json({
       success: false,
       message: 'API running, but MySQL connection failed.',
-      error: err.message,
     });
   }
 });
@@ -78,10 +107,25 @@ app.use((req, res) => {
 // Global error handler
 app.use((err, req, res, next) => {
   void next;
-  console.error('Unhandled error:', err);
-  res.status(err.status || 500).json({
+  if (err && (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400))) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON payload.',
+    });
+  }
+
+  const status = err && Number.isInteger(err.status) ? err.status : 500;
+  if (status >= 500) {
+    console.error('Unhandled error:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error.',
+    });
+  }
+
+  return res.status(status).json({
     success: false,
-    message: err.message || 'Internal server error.',
+    message: err.message || 'Request could not be processed.',
   });
 });
 

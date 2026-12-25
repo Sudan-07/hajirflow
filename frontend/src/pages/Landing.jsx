@@ -60,7 +60,7 @@ const STEPS = [
 
 export default function Landing() {
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-clip">
       {/* 1. Navbar */}
       <header className="sticky top-0 z-20 bg-white border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">

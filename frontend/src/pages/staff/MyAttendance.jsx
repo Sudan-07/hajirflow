@@ -69,7 +69,7 @@ export default function MyAttendance({ showCheckIn = false }) {
           type="month"
           value={month}
           onChange={(e) => setMonth(e.target.value)}
-          className="input-field w-48 self-start sm:self-auto"
+          className="input-field w-full sm:w-48 self-start sm:self-auto"
         />
       </div>
 

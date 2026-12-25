@@ -95,6 +95,92 @@ function getNepalTodayYMD() {
 }
 
 /**
+ * Returns current date/time parts strictly in Asia/Kathmandu timezone
+ * using Intl.DateTimeFormat (immune to server OS / UTC offset).
+ */
+function getNepalNow(date = new Date()) {
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kathmandu',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== 'literal') parts[part.type] = part.value;
+  }
+  const hours = Number(parts.hour);
+  const minutes = Number(parts.minute);
+  const seconds = Number(parts.second);
+  const ymd = `${parts.year}-${parts.month}-${parts.day}`;
+  return {
+    ymd,
+    sqlDateTime: `${ymd} ${parts.hour}:${parts.minute}:${parts.second}`,
+    hours,
+    minutes,
+    seconds,
+    totalSeconds: hours * 3600 + minutes * 60 + seconds,
+  };
+}
+
+/**
+ * Safely parses 'HH:MM' or 'HH:MM:SS' into seconds since midnight.
+ * Returns null for invalid input.
+ */
+function parseTimeToSeconds(timeStr) {
+  if (typeof timeStr !== 'string') return null;
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr.trim());
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  const ss = match[3] !== undefined ? Number(match[3]) : 0;
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return null;
+  return hh * 3600 + mm * 60 + ss;
+}
+
+/**
+ * Formats 'HH:MM' or 'HH:MM:SS' into 12-hour AM/PM format (e.g. '10:00 AM', '6:00 PM').
+ */
+function formatTime12Hour(timeStr) {
+  const totalSec = parseTimeToSeconds(timeStr);
+  if (totalSec === null) return String(timeStr || '');
+  const hh = Math.floor(totalSec / 3600);
+  const mm = Math.floor((totalSec % 3600) / 60);
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const hour12 = hh % 12 || 12;
+  return `${hour12}:${pad2(mm)} ${suffix}`;
+}
+
+/**
+ * Checks if currentSeconds (since midnight in Asia/Kathmandu) falls inclusively
+ * within [shiftStart, shiftEnd]. Supports both daytime (start <= end) and
+ * overnight (start > end) shifts.
+ */
+function isWithinOfficeHours(currentSeconds, shiftStart, shiftEnd) {
+  const startSec = parseTimeToSeconds(shiftStart);
+  const endSec = parseTimeToSeconds(shiftEnd);
+  if (startSec === null || endSec === null) {
+    return { valid: false, allowed: false, startFormatted: '', endFormatted: '' };
+  }
+
+  const allowed =
+    startSec <= endSec
+      ? currentSeconds >= startSec && currentSeconds <= endSec
+      : currentSeconds >= startSec || currentSeconds <= endSec;
+
+  return {
+    valid: true,
+    allowed,
+    startFormatted: formatTime12Hour(shiftStart),
+    endFormatted: formatTime12Hour(shiftEnd),
+  };
+}
+
+/**
  * Returns the inclusive date range for a 15-day semi-monthly pay period:
  *   H1 -> YYYY-MM-01 to YYYY-MM-15
  *   H2 -> YYYY-MM-16 to YYYY-MM-{lastDayOfMonth}
@@ -154,6 +240,10 @@ module.exports = {
   calculateInclusiveDays,
   getMonthDateRange,
   getNepalTodayYMD,
+  getNepalNow,
+  parseTimeToSeconds,
+  formatTime12Hour,
+  isWithinOfficeHours,
   getPayPeriodRange,
   countWorkingDaysExcludingSaturdays,
 };

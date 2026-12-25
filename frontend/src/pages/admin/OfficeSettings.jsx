@@ -232,7 +232,7 @@ export default function OfficeSettings() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-3">
               <p className="text-xs font-bold uppercase text-slate-700">PF + Gratuity Mode</p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="form-label">Emp PF (%)</label>
                   <input type="number" step="0.01" min="0" max="50" value={form.pf_employee_rate} onChange={(e) => setField('pf_employee_rate', e.target.value)} className="input-field tabular-nums" />

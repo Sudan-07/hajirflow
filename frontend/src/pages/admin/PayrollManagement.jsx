@@ -173,12 +173,12 @@ export default function PayrollManagement() {
               type="month"
               value={payMonth}
               onChange={(e) => setPayMonth(e.target.value)}
-              className="input-field w-40"
+              className="input-field w-full sm:w-40"
             />
             <select
               value={payPeriod}
               onChange={(e) => setPayPeriod(e.target.value)}
-              className="input-field w-52"
+              className="input-field w-full sm:w-52"
             >
               <option value="H1">1st Half (1st – 15th)</option>
               <option value="H2">2nd Half (16th – Month End)</option>
@@ -186,7 +186,7 @@ export default function PayrollManagement() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="input-field w-28"
+              className="input-field w-full sm:w-28"
             >
               <option value="">All Status</option>
               <option value="Pending">Pending</option>
@@ -196,7 +196,7 @@ export default function PayrollManagement() {
               type="button"
               onClick={handleGenerate}
               disabled={generating || isPeriodLocked}
-              className="btn-primary"
+              className="btn-primary w-full sm:w-auto"
               title={
                 isPeriodLocked
                   ? `Unlocks on ${formatDateReadable(periodInfo.period_end)}`

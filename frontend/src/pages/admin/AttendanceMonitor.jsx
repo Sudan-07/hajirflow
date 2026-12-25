@@ -140,7 +140,7 @@ export default function AttendanceMonitor() {
             Filter daily attendance logs, record manual overrides, and export CSV reports.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button type="button" onClick={handleExportCSV} disabled={exporting} className="btn-secondary">
             <Download className="h-4 w-4" />
             {exporting ? 'Exporting...' : 'Export CSV'}
@@ -307,7 +307,7 @@ export default function AttendanceMonitor() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="form-label">Date *</label>
               <input
@@ -334,7 +334,7 @@ export default function AttendanceMonitor() {
           </div>
 
           {['Present', 'Late', 'Half-Day'].includes(overrideForm.status) && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="form-label">Check-In Time</label>
                 <input

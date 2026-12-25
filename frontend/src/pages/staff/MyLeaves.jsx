@@ -11,6 +11,7 @@ export default function MyLeaves() {
   const [balanceData, setBalanceData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [cancellingId, setCancellingId] = useState(null);
 
   const [form, setForm] = useState({
     leave_type: 'Home',
@@ -97,12 +98,15 @@ export default function MyLeaves() {
   };
 
   const handleCancel = async (leaveId) => {
+    setCancellingId(leaveId);
     try {
       const res = await api.delete(`/leaves/${leaveId}`);
       showToast(res.message, 'info');
       fetchAll();
     } catch (err) {
       showToast(err.message || 'Failed to cancel request.', 'error');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -181,7 +185,7 @@ export default function MyLeaves() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="form-label">Start Date *</label>
                 <input type="date" value={form.start_date} onChange={(e) => setField('start_date', e.target.value)} className={`input-field ${errors.start_date ? 'input-error' : ''}`} />
@@ -287,10 +291,12 @@ export default function MyLeaves() {
                         {lv.status === 'Pending' ? (
                           <button
                             type="button"
+                            disabled={cancellingId === lv.leave_id}
                             onClick={() => handleCancel(lv.leave_id)}
-                            className="inline-flex items-center gap-1 rounded p-1 text-red-600 hover:bg-red-50 text-xs font-medium"
+                            className="inline-flex items-center gap-1 rounded p-1 text-red-600 hover:bg-red-50 text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <Trash2 className="h-3.5 w-3.5" /> Cancel
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {cancellingId === lv.leave_id ? 'Cancelling...' : 'Cancel'}
                           </button>
                         ) : (
                           <span className="text-xs text-slate-400">

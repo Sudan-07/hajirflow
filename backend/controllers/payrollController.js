@@ -334,6 +334,9 @@ async function getMyPayrolls(req, res) {
 async function getPayrollById(req, res) {
   try {
     const payrollId = Number(req.params.id);
+    if (!Number.isInteger(payrollId) || payrollId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid payroll ID.' });
+    }
     const [rows] = await pool.execute(
       `SELECT p.*, u.emp_code, u.full_name, u.designation, u.email, u.phone, u.join_date, d.dept_name
        FROM payrolls p
@@ -380,6 +383,9 @@ async function getPayrollById(req, res) {
 async function updatePaymentStatus(req, res) {
   try {
     const payrollId = Number(req.params.id);
+    if (!Number.isInteger(payrollId) || payrollId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid payroll ID.' });
+    }
     const paymentStatus = String(req.body.payment_status || 'Paid').trim();
 
     if (!['Pending', 'Paid'].includes(paymentStatus)) {
